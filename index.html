@@ -1,38 +1,39 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Even G2 - WebGPU 3D View & Virtual Try-On</title>
+  <title>Even G2 — 3D View & Virtual Try-On</title>
   <style>
     :root {
-      --stage-bg: #f4f4f4;
-      --btn-grey: #d1d5db;
-      --btn-grey-hover: #c5cad3;
-      --btn-yellow: #fff066;
-      --text-dark: #222222;
-      --text-muted: #555555;
+      --bg: #f5f5f5;
+      --yellow: #fdf47b;
+      --grey: #cccccc;
+      --grey-hover: #bdbdbd;
+      --ink: #222222;
+      --ink-muted: #444444;
     }
 
-    * { box-sizing: border-box; user-select: none; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
     html, body {
       margin: 0;
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: var(--stage-bg);
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-      color: var(--text-dark);
+      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
     }
 
     #stage {
       position: relative;
       width: 100vw;
       height: 100vh;
-      background: var(--stage-bg);
+      background: radial-gradient(circle at 50% 48%, #fbfbfb 0%, #f2f2f2 100%);
     }
 
-    /* 鏡頭背景層（佩戴模式） */
     #camera-video {
       position: absolute;
       inset: 0;
@@ -44,100 +45,104 @@
       z-index: 1;
     }
 
-    #canvas-container {
+    #canvas-host {
       position: absolute;
       inset: 0;
       z-index: 2;
+      cursor: grab;
     }
+    #canvas-host:active { cursor: grabbing; }
 
-    /* 左上角：Try-On / 3D View 切換區 */
-    .top-left {
+    /* 左上角：模式切換 + 3D View 字樣 */
+    .ui-top-left {
       position: fixed;
-      top: 20px;
-      left: 20px;
-      z-index: 20;
+      top: 18px;
+      left: 18px;
+      z-index: 10;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 6px;
+      gap: 7px;
     }
 
-    .mode-group {
+    .mode-bar {
       display: flex;
-      gap: 2px;
+      gap: 0;
     }
 
-    .icon-btn {
-      width: 40px;
-      height: 40px;
+    .sq-btn {
+      width: 38px;
+      height: 38px;
       border: 0;
-      background: var(--btn-grey);
+      padding: 0;
+      background: var(--grey);
       color: #ffffff;
       display: grid;
       place-items: center;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
+      transition: background-color 0.16s ease, color 0.16s ease;
     }
 
-    .icon-btn:hover { background: var(--btn-grey-hover); }
-    .icon-btn.active {
-      background: var(--btn-yellow);
-      color: var(--text-dark);
+    .sq-btn:hover { background: var(--grey-hover); }
+    .sq-btn.active {
+      background: var(--yellow);
+      color: var(--ink);
     }
 
-    .mode-label {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-muted);
+    .mode-caption {
+      font-size: 12px;
+      font-weight: 400;
       letter-spacing: 0.01em;
+      color: var(--ink-muted);
     }
 
-    /* 右上角：關閉與重設視角 */
-    .top-right {
+    /* 右上角：關閉與重設 */
+    .ui-top-right {
       position: fixed;
-      top: 20px;
-      right: 20px;
-      z-index: 20;
+      top: 18px;
+      right: 18px;
+      z-index: 10;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
     }
 
-    .action-btn {
-      width: 36px;
-      height: 36px;
+    .ctrl-btn {
+      width: 34px;
+      height: 34px;
       border: 0;
-      background: #d8dadc;
+      padding: 0;
+      background: #d4d4d4;
       color: #333333;
       display: grid;
       place-items: center;
       cursor: pointer;
-      transition: background 0.15s ease;
+      transition: background-color 0.16s ease;
     }
-    .action-btn:hover { background: #c7cacd; }
+    .ctrl-btn:hover { background: #c4c4c4; }
 
-    /* 底部置中：色票 + Even G2 A / B 切換 */
-    .bottom-center {
+    /* 底部置中：4 色票 + Even G2 A / B */
+    .ui-bottom {
       position: fixed;
       left: 50%;
-      bottom: 26px;
+      bottom: 24px;
       transform: translateX(-50%);
-      z-index: 20;
+      z-index: 10;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 16px;
     }
 
     .swatches {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 16px;
     }
 
     .swatch {
-      width: 18px;
-      height: 18px;
+      width: 14px;
+      height: 14px;
       border: 0;
       padding: 0;
       cursor: pointer;
@@ -149,43 +154,33 @@
       content: "";
       position: absolute;
       inset: -4px;
-      border: 1.5px solid #222222;
+      border: 1px solid #222222;
       pointer-events: none;
     }
 
-    .shape-tabs {
+    .model-tabs {
       display: flex;
-      gap: 2px;
+      gap: 0;
     }
 
-    .shape-tab {
-      min-width: 108px;
-      height: 36px;
+    .model-tab {
+      min-width: 104px;
+      height: 34px;
       border: 0;
-      background: #d4d6d8;
+      padding: 0 18px;
+      background: var(--grey);
       color: #ffffff;
-      font-size: 13px;
-      font-weight: 500;
+      font-size: 12px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
+      transition: background-color 0.16s ease, color 0.16s ease;
     }
 
-    .shape-tab.active {
-      background: var(--btn-yellow);
-      color: var(--text-dark);
-    }
-
-    /* 右下角極簡狀態提示 */
-    #status-chip {
-      position: fixed;
-      right: 16px;
-      bottom: 16px;
-      z-index: 20;
-      font-size: 11px;
-      color: #666;
-      background: rgba(255, 255, 255, 0.75);
-      padding: 4px 8px;
-      backdrop-filter: blur(6px);
+    .model-tab:hover:not(.active) { background: var(--grey-hover); }
+    .model-tab.active {
+      background: var(--yellow);
+      color: var(--ink);
     }
   </style>
 
@@ -202,60 +197,59 @@
 <body>
   <div id="stage">
     <video id="camera-video" autoplay playsinline muted></video>
-    <div id="canvas-container"></div>
+    <div id="canvas-host"></div>
 
-    <!-- 左上角模式切換（對齊截圖） -->
-    <div class="top-left">
-      <div class="mode-group">
-        <button id="btn-tryon" class="icon-btn" title="Virtual Try-On" aria-label="Virtual Try-On">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
-            <circle cx="12" cy="10" r="3"/>
-            <path d="M8 17c.8-2 2.2-3 4-3s3.2 1 4 3"/>
+    <!-- 左上角 -->
+    <div class="ui-top-left">
+      <div class="mode-bar">
+        <button id="btn-tryon" class="sq-btn" aria-label="Virtual Try-On">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35">
+            <path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/>
+            <circle cx="12" cy="10" r="2.6"/>
+            <path d="M8.2 16.5c.7-1.8 2-2.7 3.8-2.7s3.1.9 3.8 2.7"/>
           </svg>
         </button>
-        <button id="btn-3d" class="icon-btn active" title="3D View" aria-label="3D View">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
-            <circle cx="9.2" cy="12" r="2.2"/>
-            <circle cx="14.8" cy="12" r="2.2"/>
+        <button id="btn-3d" class="sq-btn active" aria-label="3D View">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35">
+            <path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/>
+            <circle cx="9.3" cy="12" r="2.1"/>
+            <circle cx="14.7" cy="12" r="2.1"/>
             <path d="M11.4 12h1.2"/>
           </svg>
         </button>
       </div>
-      <div id="mode-label" class="mode-label">3D View</div>
+      <div id="mode-caption" class="mode-caption">3D View</div>
     </div>
 
-    <!-- 右上角控制鍵（對齊截圖） -->
-    <div class="top-right">
-      <button id="btn-close" class="action-btn" title="Exit Try-On / Reset" aria-label="Close">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <!-- 右上角 -->
+    <div class="ui-top-right">
+      <button id="btn-close" class="ctrl-btn" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
           <path d="M18 6L6 18M6 6l12 12"/>
         </svg>
       </button>
-      <button id="btn-reset" class="action-btn" title="Recenter View" aria-label="Recenter View">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-          <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>
-          <circle cx="12" cy="12" r="2.5"/>
+      <button id="btn-reset" class="ctrl-btn" aria-label="Reset View">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35">
+          <path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/>
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M12 9v6M9 12h6" stroke-width="1"/>
         </svg>
       </button>
     </div>
 
-    <!-- 底部色票與型號切換（對齊截圖） -->
-    <div class="bottom-center">
+    <!-- 底部 -->
+    <div class="ui-bottom">
       <div class="swatches">
-        <button class="swatch active" data-color="black" style="background:#26282b;" title="Matte Black"></button>
-        <button class="swatch" data-color="olive" style="background:#5f7349;" title="Olive Green"></button>
-        <button class="swatch" data-color="brown" style="background:#7a4f38;" title="Warm Brown"></button>
-        <button class="swatch" data-color="tortoise" style="background:linear-gradient(180deg,#2d1208 0%,#9e4d1c 45%,#3a180a 75%,#b85d22 100%);" title="Tortoise"></button>
+        <button class="swatch active" data-color="black" style="background:#26282b;" aria-label="Black"></button>
+        <button class="swatch" data-color="olive" style="background:#596b45;" aria-label="Olive"></button>
+        <button class="swatch" data-color="brown" style="background:#7a4e36;" aria-label="Brown"></button>
+        <button class="swatch" data-color="tortoise" style="background:linear-gradient(180deg,#2c1208 0%,#9e4e1c 42%,#321409 70%,#b35920 100%);" aria-label="Tortoise"></button>
       </div>
-      <div class="shape-tabs">
-        <button class="shape-tab active" data-shape="A">Even G2 A</button>
-        <button class="shape-tab" data-shape="B">Even G2 B</button>
+      <div class="model-tabs">
+        <button class="model-tab active" data-shape="A">Even G2 A</button>
+        <button class="model-tab" data-shape="B">Even G2 B</button>
       </div>
     </div>
-
-    <div id="status-chip">WebGPU Initializing...</div>
   </div>
 
   <script type="module">
@@ -266,15 +260,16 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-    const container = document.getElementById('canvas-container');
+    const host = document.getElementById('canvas-host');
     const videoEl = document.getElementById('camera-video');
-    const statusChip = document.getElementById('status-chip');
-    const modeLabel = document.getElementById('mode-label');
+    const modeCaption = document.getElementById('mode-caption');
 
-    // 1. 初始化 WebGPU Renderer（不支援時自動降級 WebGL 以防黑畫面）
+    // 1. 場景與 WebGPU Renderer 初始化
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(32, window.innerWidth / window.innerHeight, 0.05, 100);
-    const defaultCamPos = new THREE.Vector3(2.2, 0.45, 3.6);
+    const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.05, 100);
+    // 對齊截圖的斜角俯視構圖
+    const defaultCamPos = new THREE.Vector3(2.35, 1.45, 3.25);
+    const defaultTarget = new THREE.Vector3(0, -0.08, -0.55);
     camera.position.copy(defaultCamPos);
 
     let renderer;
@@ -283,57 +278,55 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.02;
       await renderer.init();
-      statusChip.textContent = navigator.gpu ? 'WebGPU Active' : 'WebGPU Fallback';
-    } catch (e) {
+    } catch {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
-      statusChip.textContent = 'WebGL Fallback';
+      renderer.toneMappingExposure = 1.02;
     }
-    container.appendChild(renderer.domElement);
+    host.appendChild(renderer.domElement);
 
-    // 2. 棚拍級環境光（IBL）與三點打光
+    // 棚拍環境光（IBL）
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.035).texture;
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.8);
-    keyLight.position.set(3.5, 5, 4.5);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
+    keyLight.position.set(4, 6, 4);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xf1f5f9, 0.9);
-    fillLight.position.set(-4, 2, 2);
+    const fillLight = new THREE.DirectionalLight(0xf3f4f6, 0.85);
+    fillLight.position.set(-4, 2, 3);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    const rimLight = new THREE.DirectionalLight(0xffffff, 1.1);
     rimLight.position.set(0, 3, -5);
     scene.add(rimLight);
 
-    // 3. OrbitControls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 1.6;
-    controls.maxDistance = 7.0;
-    controls.target.set(0, 0, -0.35);
+    controls.minDistance = 1.8;
+    controls.maxDistance = 6.5;
+    controls.target.copy(defaultTarget);
+    controls.update();
 
-    // 4. 玳瑁紋理生成器（讓第 4 個色票有真實漸層斑紋）
-    function createTortoiseTexture() {
+    // 2. 材質定義（區分霧面尼龍前框、槍灰鈦金屬鏡腳、消光電池倉、高透鏡片）
+    function makeTortoiseMap() {
       const c = document.createElement('canvas');
       c.width = 512; c.height = 512;
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#3c1b0c';
+      ctx.fillStyle = '#331509';
       ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 65; i++) {
+      for (let i = 0; i < 80; i++) {
         const x = Math.random() * 512;
         const y = Math.random() * 512;
-        const r = 18 + Math.random() * 55;
-        const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-        g.addColorStop(0, i % 3 === 0 ? 'rgba(195,98,35,0.85)' : 'rgba(26,10,4,0.85)');
-        g.addColorStop(1, 'rgba(60,27,12,0)');
+        const r = 14 + Math.random() * 48;
+        const g = ctx.createRadialGradient(x, y, 1, x, y, r);
+        g.addColorStop(0, i % 3 === 0 ? 'rgba(188,92,30,0.88)' : 'rgba(20,8,3,0.9)');
+        g.addColorStop(1, 'rgba(51,21,9,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
@@ -345,88 +338,148 @@
       return tex;
     }
 
-    const tortoiseMap = createTortoiseTexture();
+    const tortoiseMap = makeTortoiseMap();
 
     const colorPresets = {
-      black:    { color: 0x222427, roughness: 0.42, metalness: 0.12, map: null },
-      olive:    { color: 0x556644, roughness: 0.44, metalness: 0.10, map: null },
-      brown:    { color: 0x6f4732, roughness: 0.40, metalness: 0.10, map: null },
-      tortoise: { color: 0xffffff, roughness: 0.24, metalness: 0.06, map: tortoiseMap }
+      black:    { frame: 0x242629, metal: 0x565a5f, pod: 0x222427, rough: 0.44, map: null },
+      olive:    { frame: 0x526342, metal: 0x5d6458, pod: 0x2a2f26, rough: 0.46, map: null },
+      brown:    { frame: 0x6c4530, metal: 0x69594e, pod: 0x2f231d, rough: 0.42, map: null },
+      tortoise: { frame: 0xffffff, metal: 0x5e534b, pod: 0x241914, rough: 0.25, map: tortoiseMap }
     };
 
     const frameMat = new THREE.MeshPhysicalMaterial({
-      color: colorPresets.black.color,
-      roughness: colorPresets.black.roughness,
-      metalness: colorPresets.black.metalness,
-      clearcoat: 0.25,
-      clearcoatRoughness: 0.35
+      color: colorPresets.black.frame,
+      roughness: colorPresets.black.rough,
+      metalness: 0.08,
+      clearcoat: 0.15,
+      clearcoatRoughness: 0.45
     });
 
-    const accentMetalMat = new THREE.MeshStandardMaterial({
-      color: 0x6e7278,
-      roughness: 0.28,
-      metalness: 0.85
+    const titaniumMat = new THREE.MeshStandardMaterial({
+      color: colorPresets.black.metal,
+      roughness: 0.32,
+      metalness: 0.82
+    });
+
+    const podMat = new THREE.MeshPhysicalMaterial({
+      color: colorPresets.black.pod,
+      roughness: 0.42,
+      metalness: 0.06,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.5
     });
 
     const wireMat = new THREE.MeshStandardMaterial({
-      color: 0x2c2f33,
-      roughness: 0.3,
+      color: 0x35383d,
+      roughness: 0.28,
       metalness: 0.9
     });
 
-    const siliconeMat = new THREE.MeshPhysicalMaterial({
-      color: 0xe5e7eb,
-      roughness: 0.25,
-      transmission: 0.65,
+    const padMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd8dce0,
+      roughness: 0.22,
+      transmission: 0.72,
       transparent: true,
-      opacity: 0.6
+      opacity: 0.55
     });
 
     const lensMat = new THREE.MeshPhysicalMaterial({
-      color: 0xf8fafc,
-      roughness: 0.04,
+      color: 0xffffff,
+      roughness: 0.03,
       metalness: 0.0,
-      transmission: 0.92,
-      ior: 1.52,
-      thickness: 0.04,
+      transmission: 0.96,
+      ior: 1.5,
       transparent: true,
-      opacity: 0.22,
-      reflectivity: 0.9
+      opacity: 0.14,
+      reflectivity: 0.85
     });
 
-    const templeTipMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1b1d20,
-      roughness: 0.38,
-      metalness: 0.1,
-      clearcoat: 0.2
-    });
+    // 3. 精準工業幾何建構工具
+    // (A) 掃掠扁平金屬條（完全無扭轉，還原 Even G2 鈦金屬薄鏡腳）
+    function createFlatRibbonGeometry(curve, segments, thicknessX, heightY) {
+      const pts = curve.getSpacedPoints(segments);
+      const positions = [];
+      const indices = [];
+      const up = new THREE.Vector3(0, 1, 0);
 
-    // 5. 模型容器（優先嘗試載入真實 .glb，失敗則使用精修程序化模型）
-    const rootGroup = new THREE.Group();
-    scene.add(rootGroup);
+      for (let i = 0; i <= segments; i++) {
+        const t = i / segments;
+        const tangent = curve.getTangentAt(t).normalize();
+        const right = new THREE.Vector3().crossVectors(up, tangent).normalize();
+        const normal = new THREE.Vector3().crossVectors(tangent, right).normalize();
 
-    const gltfLoader = new GLTFLoader();
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/libs/draco/');
-    gltfLoader.setDRACOLoader(dracoLoader);
+        // 接近尾端略微收細
+        const w = thicknessX * 0.5;
+        const h = heightY * 0.5;
+        const p = pts[i];
 
-    function createCrownPantoPath(scale = 1, isB = false) {
+        const corners = [
+          p.clone().addScaledVector(right, -w).addScaledVector(normal, -h),
+          p.clone().addScaledVector(right,  w).addScaledVector(normal, -h),
+          p.clone().addScaledVector(right,  w).addScaledVector(normal,  h),
+          p.clone().addScaledVector(right, -w).addScaledVector(normal,  h)
+        ];
+        corners.forEach((c) => positions.push(c.x, c.y, c.z));
+
+        if (i < segments) {
+          const base = i * 4;
+          const next = (i + 1) * 4;
+          for (let j = 0; j < 4; j++) {
+            const jn = (j + 1) % 4;
+            indices.push(base + j, next + j, next + jn);
+            indices.push(base + j, next + jn, base + jn);
+          }
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // (B) 圓角長方塊（用於光機模組與尾端電池倉）
+    function createRoundedBox(width, height, depth, radius) {
+      const s = new THREE.Shape();
+      const x = -width / 2, y = -height / 2;
+      s.moveTo(x + radius, y);
+      s.lineTo(x + width - radius, y);
+      s.quadraticCurveTo(x + width, y, x + width, y + radius);
+      s.lineTo(x + width, y + height - radius);
+      s.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+      s.lineTo(x + radius, y + height);
+      s.quadraticCurveTo(x, y + height, x, y + height - radius);
+      s.lineTo(x, y + radius);
+      s.quadraticCurveTo(x, y, x + radius, y);
+
+      const geo = new THREE.ExtrudeGeometry(s, {
+        depth,
+        bevelEnabled: true,
+        bevelThickness: radius * 0.45,
+        bevelSize: radius * 0.45,
+        bevelSegments: 4
+      });
+      geo.center();
+      return geo;
+    }
+
+    // (C) 前框輪廓（G2 A: Crown Panto / G2 B: Rectangular）
+    function createRimOutline(scale, isB) {
       const s = new THREE.Shape();
       if (!isB) {
-        // Even G2 A：經典 Crown Panto（上緣微平切、下緣圓潤）
         const pts = [
-          [-0.46,  0.34], [-0.20,  0.46], [ 0.20,  0.46], [ 0.46,  0.32],
-          [ 0.54,  0.04], [ 0.44, -0.34], [ 0.16, -0.50], [-0.18, -0.50],
-          [-0.45, -0.32], [-0.54,  0.04]
+          [-0.44,  0.34], [-0.18,  0.44], [ 0.18,  0.44], [ 0.44,  0.32],
+          [ 0.51,  0.04], [ 0.42, -0.32], [ 0.15, -0.47], [-0.17, -0.47],
+          [-0.43, -0.31], [-0.51,  0.04]
         ];
         const curve = new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x * scale, y * scale)));
-        const sampled = curve.getPoints(64);
+        const sampled = curve.getPoints(72);
         s.moveTo(sampled[0].x, sampled[0].y);
         sampled.forEach((p) => s.lineTo(p.x, p.y));
         s.closePath();
       } else {
-        // Even G2 B：現代微圓角矩形
-        const w = 1.08 * scale, h = 0.84 * scale, r = 0.17 * scale;
+        const w = 1.04 * scale, h = 0.80 * scale, r = 0.16 * scale;
         const x = -w / 2, y = -h / 2;
         s.moveTo(x + r, y);
         s.lineTo(x + w - r, y);
@@ -441,122 +494,124 @@
       return s;
     }
 
-    function buildProceduralG2(shapeType) {
+    function buildEvenG2(shapeType) {
       const g = new THREE.Group();
       const isB = shapeType === 'B';
 
-      const outer = createCrownPantoPath(1.0, isB);
-      const inner = createCrownPantoPath(0.84, isB);
+      const outer = createRimOutline(1.0, isB);
+      const inner = createRimOutline(0.855, isB);
       outer.holes.push(inner);
 
       const rimGeo = new THREE.ExtrudeGeometry(outer, {
-        depth: 0.085,
+        depth: 0.072,
         bevelEnabled: true,
-        bevelThickness: 0.022,
-        bevelSize: 0.02,
+        bevelThickness: 0.018,
+        bevelSize: 0.016,
         bevelSegments: 5
       });
       rimGeo.center();
 
-      const lensGeo = new THREE.ShapeGeometry(createCrownPantoPath(0.85, isB), 48);
+      const lensGeo = new THREE.ShapeGeometry(createRimOutline(0.865, isB), 48);
+      const housingGeo = createRoundedBox(0.11, 0.13, 0.24, 0.025);
+      const podGeo = createRoundedBox(0.082, 0.155, 0.44, 0.028);
 
       [-1, 1].forEach((side) => {
+        // 左右鏡框（微幅貼臉弧度）
         const rim = new THREE.Mesh(rimGeo, frameMat);
-        rim.position.set(side * 0.69, 0, 0);
-        rim.rotation.y = side * -0.05; // 鏡框微弧度（Face Form）
+        rim.position.set(side * 0.655, 0, 0);
+        rim.rotation.y = side * -0.055;
         g.add(rim);
 
+        // 鏡片
         const lens = new THREE.Mesh(lensGeo, lensMat);
-        lens.position.set(side * 0.69, 0, 0.01);
-        lens.rotation.y = side * -0.05;
+        lens.position.set(side * 0.655, 0, 0.008);
+        lens.rotation.y = side * -0.055;
         g.add(lens);
 
-        // 鼻墊金屬細絲 + 矽膠墊
-        const padCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 0.22, 0.08, -0.03),
-          new THREE.Vector3(side * 0.19, -0.08, -0.14),
-          new THREE.Vector3(side * 0.14, -0.16, -0.11)
-        ]);
-        g.add(new THREE.Mesh(new THREE.TubeGeometry(padCurve, 16, 0.011, 8, false), wireMat));
+        // 轉軸前段光機模組（往後延伸的扁平圓角塊）
+        const housing = new THREE.Mesh(housingGeo, frameMat);
+        housing.position.set(side * 1.18, 0.155, -0.11);
+        housing.rotation.y = side * -0.04;
+        g.add(housing);
 
-        const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.075, 6, 12), siliconeMat);
-        pad.position.set(side * 0.14, -0.16, -0.11);
-        pad.rotation.set(0.2, side * 0.35, side * -0.18);
-        g.add(pad);
-
-        // 轉軸前端科技飾塊 + 金屬點綴
-        const endPiece = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.13), frameMat);
-        endPiece.position.set(side * 1.25, 0.16, -0.04);
-        g.add(endPiece);
-
-        const hingeAccent = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.14), accentMetalMat);
-        hingeAccent.position.set(side * 1.28, 0.16, -0.02);
-        g.add(hingeAccent);
-
-        // 纖細流線鏡腳
+        // 細長扁平鈦金屬鏡腳
         const templeCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(side * 1.32, 0.16, -0.08),
-          new THREE.Vector3(side * 1.35, 0.14, -0.85),
-          new THREE.Vector3(side * 1.30, 0.04, -1.55),
-          new THREE.Vector3(side * 1.18, -0.22, -1.92),
-          new THREE.Vector3(side * 1.12, -0.34, -2.06)
+          new THREE.Vector3(side * 1.18, 0.155, -0.22),
+          new THREE.Vector3(side * 1.24, 0.145, -0.95),
+          new THREE.Vector3(side * 1.21, 0.06,  -1.62),
+          new THREE.Vector3(side * 1.12, -0.18, -2.02),
+          new THREE.Vector3(side * 1.07, -0.36, -2.18)
         ]);
-        const temple = new THREE.Mesh(new THREE.TubeGeometry(templeCurve, 32, 0.028, 12, false), frameMat);
-        g.add(temple);
+        const templeGeo = createFlatRibbonGeometry(templeCurve, 44, 0.022, 0.052);
+        g.add(new THREE.Mesh(templeGeo, titaniumMat));
 
-        // 鏡腳尾端 Even G2 平衡電池膠囊塊
-        const tailBlock = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.24, 8, 16), templeTipMat);
-        tailBlock.position.set(side * 1.11, -0.37, -2.14);
-        tailBlock.rotation.set(Math.PI / 2 + 0.45, side * -0.12, 0);
-        g.add(tailBlock);
+        // 尾端霧黑圓角長方體電池倉（對齊截圖角度）
+        const pod = new THREE.Mesh(podGeo, podMat);
+        pod.position.set(side * 1.05, -0.45, -2.26);
+        pod.rotation.set(0.72, side * -0.14, 0);
+        g.add(pod);
+
+        // S 型細金屬鼻墊支架 + 淚滴矽膠鼻墊
+        const wireCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(side * 0.21, 0.06, -0.02),
+          new THREE.Vector3(side * 0.20, -0.06, -0.12),
+          new THREE.Vector3(side * 0.15, -0.13, -0.17),
+          new THREE.Vector3(side * 0.12, -0.17, -0.12)
+        ]);
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 20, 0.0085, 8, false), wireMat));
+
+        const pad = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.065, 6, 12), padMat);
+        pad.position.set(side * 0.12, -0.17, -0.12);
+        pad.rotation.set(0.25, side * 0.4, side * -0.18);
+        g.add(pad);
       });
 
-      // 拱形中樑（Keyhole Bridge）
+      // 高拱形平滑中樑
       const bridgeCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.22, 0.14, 0.02),
-        new THREE.Vector3(0, 0.22, 0.04),
-        new THREE.Vector3(0.22, 0.14, 0.02)
+        new THREE.Vector3(-0.21, 0.14, 0.01),
+        new THREE.Vector3(-0.09, 0.21, 0.03),
+        new THREE.Vector3( 0.09, 0.21, 0.03),
+        new THREE.Vector3( 0.21, 0.14, 0.01)
       ]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 16, 0.042, 10, false), frameMat));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(bridgeCurve, 24, 0.038, 12, false), frameMat));
 
       return g;
     }
 
-    let currentShape = 'A';
+    // 4. 模型載入器（有真實 .glb 時自動優先載入，否則使用上方精修模型）
+    const rootGroup = new THREE.Group();
+    scene.add(rootGroup);
 
-    async function loadFrameModel(shapeType) {
-      currentShape = shapeType;
+    const gltfLoader = new GLTFLoader();
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/libs/draco/');
+    gltfLoader.setDRACOLoader(dracoLoader);
+
+    async function setShape(shapeType) {
       rootGroup.clear();
-      const url = `./models/even-g2-${shapeType.toLowerCase()}.glb`;
-
       try {
-        const gltf = await gltfLoader.loadAsync(url);
+        const gltf = await gltfLoader.loadAsync(`./models/even-g2-${shapeType.toLowerCase()}.glb`);
         const model = gltf.scene;
-        // 自動置中縮放
         const box = new THREE.Box3().setFromObject(model);
         const size = box.getSize(new THREE.Vector3());
-        const scale = 2.6 / Math.max(size.x, size.y, size.z);
-        model.scale.setScalar(scale);
+        model.scale.setScalar(2.45 / Math.max(size.x, size.y, size.z));
         box.setFromObject(model);
         model.position.sub(box.getCenter(new THREE.Vector3()));
         rootGroup.add(model);
-        statusChip.textContent = `WebGPU · Loaded ${url}`;
       } catch {
-        // 找不到外部 .glb 時使用精修程序化模型
-        rootGroup.add(buildProceduralG2(shapeType));
+        rootGroup.add(buildEvenG2(shapeType));
       }
     }
 
-    await loadFrameModel('A');
+    await setShape('A');
 
-    // 6. MediaPipe Face Landmarker（真實 3D 佩戴追蹤）
+    // 5. MediaPipe Face Landmarker（3D 佩戴模式）
     let faceLandmarker = null;
     let mediaStream = null;
     let isTryOn = false;
 
-    async function initFaceLandmarker() {
+    async function ensureTracker() {
       if (faceLandmarker) return faceLandmarker;
-      statusChip.textContent = 'Loading Face Tracker...';
       const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs');
       const fileset = await vision.FilesetResolver.forVisionTasks(
         'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
@@ -570,7 +625,6 @@
         numFaces: 1,
         outputFacialTransformationMatrixes: true
       });
-      statusChip.textContent = 'WebGPU · Try-On Tracking Active';
       return faceLandmarker;
     }
 
@@ -578,10 +632,8 @@
       isTryOn = true;
       document.getElementById('btn-tryon').classList.add('active');
       document.getElementById('btn-3d').classList.remove('active');
-      modeLabel.textContent = 'Virtual Try-On';
+      modeCaption.textContent = 'Virtual Try-On';
       controls.enabled = false;
-
-      // 正面投影視角
       camera.position.set(0, 0, 5.2);
       camera.lookAt(0, 0, 0);
 
@@ -593,9 +645,9 @@
         videoEl.srcObject = mediaStream;
         await videoEl.play();
         videoEl.style.display = 'block';
-        await initFaceLandmarker();
-      } catch (err) {
-        statusChip.textContent = 'Camera permission denied';
+        await ensureTracker();
+      } catch {
+        modeCaption.textContent = 'Camera unavailable';
       }
     }
 
@@ -603,7 +655,7 @@
       isTryOn = false;
       document.getElementById('btn-3d').classList.add('active');
       document.getElementById('btn-tryon').classList.remove('active');
-      modeLabel.textContent = '3D View';
+      modeCaption.textContent = '3D View';
       controls.enabled = true;
 
       if (mediaStream) {
@@ -612,23 +664,22 @@
       }
       videoEl.style.display = 'none';
 
-      // 重設模型與相機
       rootGroup.position.set(0, 0, 0);
       rootGroup.rotation.set(0, 0, 0);
       rootGroup.scale.setScalar(1);
       camera.position.copy(defaultCamPos);
-      controls.target.set(0, 0, -0.35);
+      controls.target.copy(defaultTarget);
       controls.update();
     }
 
-    // UI 事件綁定
+    // UI 互動綁定
     document.getElementById('btn-tryon').addEventListener('click', () => !isTryOn && enterTryOn());
     document.getElementById('btn-3d').addEventListener('click', () => isTryOn && exitTryOn());
     document.getElementById('btn-close').addEventListener('click', exitTryOn);
     document.getElementById('btn-reset').addEventListener('click', () => {
       if (!isTryOn) {
         camera.position.copy(defaultCamPos);
-        controls.target.set(0, 0, -0.35);
+        controls.target.copy(defaultTarget);
         controls.update();
       }
     });
@@ -638,19 +689,20 @@
         document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
         el.classList.add('active');
         const p = colorPresets[el.dataset.color];
-        frameMat.color.setHex(p.color);
-        frameMat.roughness = p.roughness;
-        frameMat.metalness = p.metalness;
+        frameMat.color.setHex(p.frame);
+        frameMat.roughness = p.rough;
         frameMat.map = p.map;
         frameMat.needsUpdate = true;
+        titaniumMat.color.setHex(p.metal);
+        podMat.color.setHex(p.pod);
       });
     });
 
-    document.querySelectorAll('.shape-tab').forEach((el) => {
+    document.querySelectorAll('.model-tab').forEach((el) => {
       el.addEventListener('click', () => {
-        document.querySelectorAll('.shape-tab').forEach((t) => t.classList.remove('active'));
+        document.querySelectorAll('.model-tab').forEach((t) => t.classList.remove('active'));
         el.classList.add('active');
-        loadFrameModel(el.dataset.shape);
+        setShape(el.dataset.shape);
       });
     });
 
@@ -660,7 +712,7 @@
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
-    // 7. 主渲染迴圈（含人臉 4x4 矩陣平滑追蹤）
+    // 6. 渲染迴圈
     const smoothPos = new THREE.Vector3();
     const smoothQuat = new THREE.Quaternion();
     const targetMat = new THREE.Matrix4();
@@ -675,7 +727,6 @@
           targetMat.fromArray(res.facialTransformationMatrixes[0].data);
           targetMat.decompose(targetPos, targetQuat, targetScale);
 
-          // 鏡像翻轉 X 軸以對應自拍鏡頭
           targetPos.x = -targetPos.x * 0.085;
           targetPos.y = targetPos.y * 0.085 + 0.12;
           targetPos.z = targetPos.z * 0.05;
