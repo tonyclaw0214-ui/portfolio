@@ -1,26 +1,636 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tony Ho</title>
-  <meta name="description" content="Tony Ho's vibe coding portfolio — coming soon.">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Even G2 WebGPU 3D 檢視與佩戴預覽</title>
   <style>
-    html, body { height: 100%; margin: 0; }
-    body {
-      display: flex; align-items: center; justify-content: center;
-      background: #0f1115; color: #e8e8e8;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+    :root {
+      --bg: #f3f4f6;
+      --panel: rgba(255, 255, 255, 0.9);
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #111827;
+      --border: #e5e7eb;
     }
-    main { text-align: center; }
-    h1 { font-size: clamp(2.5rem, 8vw, 5rem); margin: 0; letter-spacing: -0.02em; }
-    p { color: #8b8f98; margin-top: 0.75rem; }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-height: 100vh;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-weight: 600;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .mode-switch button {
+      border: 0;
+      background: transparent;
+      padding: 8px 14px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .mode-switch button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 58px);
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #ffffff, #e5e7eb);
+    }
+
+    /* 佩戴模式背景層（人像示意或鏡頭影像） */
+    #tryon-backdrop {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: #1f2937;
+      z-index: 1;
+    }
+
+    #tryon-backdrop.active {
+      display: flex;
+    }
+
+    #camera-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* 鏡像自拍視角 */
+      display: none;
+    }
+
+    #portrait-placeholder {
+      width: 360px;
+      height: 460px;
+      border-radius: 24px;
+      background: linear-gradient(180deg, #374151 0%, #1f2937 100%);
+      border: 1px solid rgba(255,255,255,0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #e5e7eb;
+      position: relative;
+    }
+
+    /* 簡化人臉輪廓輔助線 */
+    .face-guide {
+      width: 190px;
+      height: 250px;
+      border: 2px dashed rgba(255, 255, 255, 0.35);
+      border-radius: 50% 50% 45% 45%;
+      position: relative;
+    }
+    .eye-line {
+      position: absolute;
+      top: 108px;
+      left: 18px;
+      right: 18px;
+      height: 1px;
+      background: rgba(125, 211, 252, 0.55);
+    }
+
+    #canvas-host {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+    }
+
+    .controls {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 12px 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+      backdrop-filter: blur(10px);
+      z-index: 20;
+      max-width: 94vw;
+    }
+
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .group-label {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .pill-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pill-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.25);
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .swatch.active {
+      box-shadow: 0 0 0 2px #111827, 0 0 0 4px #fff;
+    }
+
+    .tryon-sliders {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .tryon-sliders.visible {
+      display: flex;
+    }
+
+    #status-banner {
+      position: fixed;
+      top: 70px;
+      right: 20px;
+      z-index: 30;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: rgba(17, 24, 39, 0.85);
+      color: #fff;
+    }
   </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.module.js",
+        "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.webgpu.js",
+        "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.172.0/build/three.tsl.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.172.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-  <main>
-    <h1>Hello, World</h1>
-    <p>imtonyho.loc.cc · coming soon</p>
+  <header>
+    <div class="brand">
+      <span>Even G2 WebGPU Prototype</span>
+      <span id="gpu-badge" class="badge">檢測 WebGPU 中...</span>
+    </div>
+
+    <div class="mode-switch" role="tablist">
+      <button id="btn-mode-3d" class="active" type="button">3D 檢視</button>
+      <button id="btn-mode-tryon" type="button">3D 佩戴畫面</button>
+    </div>
+  </header>
+
+  <div id="status-banner">拖曳旋轉｜滾輪縮放｜雙擊重設視角</div>
+
+  <main class="stage">
+    <div id="tryon-backdrop">
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div id="portrait-placeholder">
+        <div class="face-guide">
+          <div class="eye-line"></div>
+        </div>
+        <p style="margin-top: 14px; font-size: 13px; opacity: 0.85;">人像佩戴參考線（可切換即時鏡頭）</p>
+      </div>
+    </div>
+
+    <div id="canvas-host"></div>
   </main>
+
+  <div class="controls">
+    <div class="group">
+      <span class="group-label">款式</span>
+      <button class="pill-btn active" data-shape="A" type="button">Even G2 A</button>
+      <button class="pill-btn" data-shape="B" type="button">Even G2 B</button>
+    </div>
+
+    <div class="group">
+      <span class="group-label">顏色</span>
+      <button class="swatch active" data-color="black" style="background:#1e2024;" title="消光黑" type="button"></button>
+      <button class="swatch" data-color="olive" style="background:#5c6b45;" title="軍綠" type="button"></button>
+      <button class="swatch" data-color="brown" style="background:#7a4b32;" title="暖棕" type="button"></button>
+      <button class="swatch" data-color="tortoise" style="background:linear-gradient(135deg,#3b1d0e,#c86d2d);" title="玳瑁棕" type="button"></button>
+    </div>
+
+    <div id="tryon-controls" class="tryon-sliders">
+      <button id="btn-toggle-cam" class="pill-btn" type="button">開啟鏡頭</button>
+      <label>
+        縮放
+        <input id="scale-slider" type="range" min="0.6" max="1.6" step="0.02" value="1.0" />
+      </label>
+      <label>
+        高度
+        <input id="y-slider" type="range" min="-0.4" max="0.5" step="0.02" value="0.08" />
+      </label>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { WebGPURenderer, MeshStandardNodeMaterial } from 'three/webgpu';
+    import { color, float, roughness } from 'three/tsl';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const host = document.getElementById('canvas-host');
+    const gpuBadge = document.getElementById('gpu-badge');
+    const statusBanner = document.getElementById('status-banner');
+    const tryonBackdrop = document.getElementById('tryon-backdrop');
+    const tryonControls = document.getElementById('tryon-controls');
+    const videoEl = document.getElementById('camera-video');
+    const portraitPlaceholder = document.getElementById('portrait-placeholder');
+
+    // 1. 檢查瀏覽器是否支援 WebGPU
+    if (!navigator.gpu) {
+      gpuBadge.textContent = '不支援 WebGPU';
+      gpuBadge.style.background = '#fee2e2';
+      gpuBadge.style.color = '#991b1b';
+      statusBanner.textContent = '目前瀏覽器不支援 WebGPU，請改用支援 WebGPU 的 Chrome / Edge 最新版。';
+    } else {
+      gpuBadge.textContent = 'WebGPU 已啟用';
+    }
+
+    // 2. 初始化 Scene / Camera / WebGPURenderer
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      38,
+      host.clientWidth / host.clientHeight,
+      0.1,
+      100
+    );
+    camera.position.set(2.4, 0.65, 3.6);
+
+    const renderer = new WebGPURenderer({ antialias: true, alpha: true });
+    renderer.setSize(host.clientWidth, host.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    await renderer.init();
+    host.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0, 0);
+
+    // 3. 光源設定
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.4);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(4, 6, 5);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 1.1);
+    rimLight.position.set(-4, 2, -4);
+    scene.add(rimLight);
+
+    // 4. 鏡框材質（使用 TSL 節點材質搭配 WebGPURenderer）
+    const colorPresets = {
+      black: { hex: '#1f2329', rough: 0.42, metal: 0.15 },
+      olive: { hex: '#596943', rough: 0.45, metal: 0.12 },
+      brown: { hex: '#764930', rough: 0.40, metal: 0.14 },
+      tortoise: { hex: '#9a4f22', rough: 0.28, metal: 0.10 }
+    };
+
+    function createFrameMaterial(preset) {
+      const mat = new MeshStandardNodeMaterial();
+      mat.colorNode = color(preset.hex);
+      mat.roughnessNode = float(preset.rough);
+      mat.metalness = preset.metal;
+      return mat;
+    }
+
+    let currentPreset = colorPresets.black;
+    let frameMaterial = createFrameMaterial(currentPreset);
+
+    const lensMaterial = new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.08,
+      metalness: 0.0,
+      transmission: 0.6,
+      ior: 1.5
+    });
+
+    const templeTipMaterial = new THREE.MeshStandardMaterial({
+      color: 0x18181b,
+      roughness: 0.6
+    });
+
+    // 5. 建立鏡框幾何群組（支援 Even G2 A 圓潤輪廓 vs Even G2 B 矩形輪廓）
+    const glassesGroup = new THREE.Group();
+    scene.add(glassesGroup);
+
+    function createRimShape(shapeType) {
+      const s = new THREE.Shape();
+      if (shapeType === 'A') {
+        // 偏 Crown Panto / 圓潤輪廓
+        s.absellipse(0, 0, 0.56, 0.50, 0, Math.PI * 2, false, 0);
+      } else {
+        // 偏 Rectangular / 現代方框輪廓
+        const w = 1.16, h = 0.88, r = 0.18;
+        const x = -w / 2, y = -h / 2;
+        s.moveTo(x + r, y);
+        s.lineTo(x + w - r, y);
+        s.quadraticCurveTo(x + w, y, x + w, y + r);
+        s.lineTo(x + w, y + h - r);
+        s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        s.lineTo(x + r, y + h);
+        s.quadraticCurveTo(x, y + h, x, y + h - r);
+        s.lineTo(x, y + r);
+        s.quadraticCurveTo(x, y, x + r, y);
+      }
+
+      const hole = new THREE.Path();
+      if (shapeType === 'A') {
+        hole.absellipse(0, 0, 0.47, 0.41, 0, Math.PI * 2, true, 0);
+      } else {
+        const w = 0.98, h = 0.70, r = 0.13;
+        const x = -w / 2, y = -h / 2;
+        hole.moveTo(x + r, y);
+        hole.lineTo(x + w - r, y);
+        hole.quadraticCurveTo(x + w, y, x + w, y + r);
+        hole.lineTo(x + w, y + h - r);
+        hole.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        hole.lineTo(x + r, y + h);
+        hole.quadraticCurveTo(x, y + h, x, y + h - r);
+        hole.lineTo(x, y + r);
+        hole.quadraticCurveTo(x, y, x + r, y);
+      }
+      s.holes.push(hole);
+      return s;
+    }
+
+    function buildGlasses(shapeType = 'A') {
+      glassesGroup.clear();
+
+      const rimShape = createRimShape(shapeType);
+      const extrudeSettings = {
+        depth: 0.09,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        steps: 1,
+        bevelSize: 0.015,
+        bevelThickness: 0.015
+      };
+
+      const rimGeo = new THREE.ExtrudeGeometry(rimShape, extrudeSettings);
+      rimGeo.center();
+
+      // 左、右鏡框
+      const leftRim = new THREE.Mesh(rimGeo, frameMaterial);
+      leftRim.position.set(-0.72, 0, 0);
+
+      const rightRim = new THREE.Mesh(rimGeo, frameMaterial);
+      rightRim.position.set(0.72, 0, 0);
+
+      glassesGroup.add(leftRim, rightRim);
+
+      // 鏡片
+      const lensGeo = new THREE.CircleGeometry(shapeType === 'A' ? 0.47 : 0.46, 32);
+      if (shapeType === 'B') lensGeo.scale(1.05, 0.76, 1);
+
+      const leftLens = new THREE.Mesh(lensGeo, lensMaterial);
+      leftLens.position.set(-0.72, 0, 0.01);
+
+      const rightLens = new THREE.Mesh(lensGeo, lensMaterial);
+      rightLens.position.set(0.72, 0, 0.01);
+      glassesGroup.add(leftLens, rightLens);
+
+      // 中樑（Bridge）
+      const bridgeGeo = new THREE.BoxGeometry(0.34, 0.08, 0.08);
+      const bridge = new THREE.Mesh(bridgeGeo, frameMaterial);
+      bridge.position.set(0, 0.14, 0.01);
+      glassesGroup.add(bridge);
+
+      // 側邊智慧硬體模組與鏡腳（Temples + Tail Pieces）
+      [-1, 1].forEach((side) => {
+        const xBase = side * 1.28;
+
+        // 鏡腳前端智慧模組塊
+        const moduleBox = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.14, 0.14),
+          frameMaterial
+        );
+        moduleBox.position.set(xBase, 0.08, -0.06);
+        glassesGroup.add(moduleBox);
+
+        // 鏡腳曲線路徑
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(xBase, 0.08, -0.10),
+          new THREE.Vector3(side * 1.34, 0.05, -0.85),
+          new THREE.Vector3(side * 1.26, -0.14, -1.55),
+          new THREE.Vector3(side * 1.12, -0.34, -1.95)
+        ]);
+        const templeGeo = new THREE.TubeGeometry(curve, 24, 0.032, 10, false);
+        const templeMesh = new THREE.Mesh(templeGeo, frameMaterial);
+        glassesGroup.add(templeMesh);
+
+        // 鏡腳尾端平衡/電池塊
+        const tipBlock = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 0.14, 0.34),
+          templeTipMaterial
+        );
+        tipBlock.position.set(side * 1.12, -0.34, -2.05);
+        glassesGroup.add(tipBlock);
+      });
+    }
+
+    buildGlasses('A');
+
+    // 6. 模式切換：3D 檢視 vs 3D 佩戴畫面
+    let isTryOnMode = false;
+    const btn3D = document.getElementById('btn-mode-3d');
+    const btnTryOn = document.getElementById('btn-mode-tryon');
+    const scaleSlider = document.getElementById('scale-slider');
+    const ySlider = document.getElementById('y-slider');
+
+    function setMode(tryOn) {
+      isTryOnMode = tryOn;
+      btn3D.classList.toggle('active', !tryOn);
+      btnTryOn.classList.toggle('active', tryOn);
+      tryonBackdrop.classList.toggle('active', tryOn);
+      tryonControls.classList.toggle('visible', tryOn);
+
+      if (tryOn) {
+        // 佩戴視角：正面微仰，鎖定水平旋轉避免穿腦
+        camera.position.set(0, 0.08, 3.8);
+        controls.target.set(0, 0.08, 0);
+        controls.minPolarAngle = Math.PI * 0.38;
+        controls.maxPolarAngle = Math.PI * 0.62;
+        controls.minAzimuthAngle = -0.55;
+        controls.maxAzimuthAngle = 0.55;
+        glassesGroup.scale.setScalar(Number(scaleSlider.value));
+        glassesGroup.position.y = Number(ySlider.value);
+        statusBanner.textContent = '佩戴模式：可微調縮放與高度，或開啟鏡頭實測';
+      } else {
+        // 3D 檢視視角：自由旋轉
+        camera.position.set(2.4, 0.65, 3.6);
+        controls.target.set(0, 0, 0);
+        controls.minPolarAngle = 0;
+        controls.maxPolarAngle = Math.PI;
+        controls.minAzimuthAngle = -Infinity;
+        controls.maxAzimuthAngle = Infinity;
+        glassesGroup.scale.setScalar(1);
+        glassesGroup.position.set(0, 0, 0);
+        statusBanner.textContent = '3D 檢視模式：拖曳旋轉｜滾輪縮放｜雙擊重設視角';
+      }
+      controls.update();
+    }
+
+    btn3D.addEventListener('click', () => setMode(false));
+    btnTryOn.addEventListener('click', () => setMode(true));
+
+    // 款式與顏色事件
+    document.querySelectorAll('.pill-btn[data-shape]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill-btn[data-shape]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        buildGlasses(btn.dataset.shape);
+      });
+    });
+
+    document.querySelectorAll('.swatch').forEach((swatch) => {
+      swatch.addEventListener('click', () => {
+        document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+        swatch.classList.add('active');
+        currentPreset = colorPresets[swatch.dataset.color];
+        frameMaterial = createFrameMaterial(currentPreset);
+        const activeShape = document.querySelector('.pill-btn[data-shape].active')?.dataset.shape || 'A';
+        buildGlasses(activeShape);
+      });
+    });
+
+    scaleSlider.addEventListener('input', () => {
+      if (isTryOnMode) glassesGroup.scale.setScalar(Number(scaleSlider.value));
+    });
+
+    ySlider.addEventListener('input', () => {
+      if (isTryOnMode) glassesGroup.position.y = Number(ySlider.value);
+    });
+
+    // 相機切換（需 HTTPS 或 localhost）
+    let mediaStream = null;
+    const btnCam = document.getElementById('btn-toggle-cam');
+    btnCam.addEventListener('click', async () => {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+        videoEl.style.display = 'none';
+        portraitPlaceholder.style.display = 'flex';
+        btnCam.textContent = '開啟鏡頭';
+        return;
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        videoEl.srcObject = mediaStream;
+        videoEl.style.display = 'block';
+        portraitPlaceholder.style.display = 'none';
+        btnCam.textContent = '關閉鏡頭';
+      } catch (err) {
+        statusBanner.textContent = '無法存取鏡頭（請確認瀏覽器權限或改用人像示意線）';
+      }
+    });
+
+    // 雙擊重設相機
+    renderer.domElement.addEventListener('dblclick', () => setMode(isTryOnMode));
+
+    // 視窗縮放自適應
+    window.addEventListener('resize', () => {
+      const w = host.clientWidth;
+      const h = host.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    // 渲染迴圈
+    renderer.setAnimationLoop(() => {
+      controls.update();
+      renderer.render(scene, camera);
+    });
+  </script>
 </body>
 </html>
